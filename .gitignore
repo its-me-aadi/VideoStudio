@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+tmp/
+videos/
+voices/
+tokens/
+client_secret.json

@@ -9,7 +9,7 @@ call .venv\Scripts\activate.bat
 python -m pip install -U pip
 pip install -r requirements.txt
 
-mkdir voices videos tokens tmp 2>nul
+mkdir voices videos tokens tmp accounts secrets plans stories 2>nul
 set HF=https://huggingface.co/rhasspy/piper-voices/resolve/main
 call :voice en/en_US/amy/medium en_US-amy-medium
 call :voice hi/hi_IN/pratham/medium hi_IN-pratham-medium

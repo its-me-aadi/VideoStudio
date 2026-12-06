@@ -1,0 +1,92 @@
+# VideoCreationProject Makefile
+# Run from the project root. Example:
+#   make release ACCOUNT=myth_lantern STORY=thor
+
+.DEFAULT_GOAL := help
+
+PYTHON ?= python
+ACCOUNT ?=
+STORY ?=
+PLAN ?=
+DATE ?=
+
+ACCOUNT_TARGETS := generate dry publish instagram youtube release status
+STORY_TARGETS := generate dry publish instagram youtube release
+
+ifneq ($(filter $(ACCOUNT_TARGETS),$(MAKECMDGOALS)),)
+ifeq ($(strip $(ACCOUNT)),)
+$(error ACCOUNT is required. Example: make release ACCOUNT=myth_lantern STORY=thor)
+endif
+endif
+
+ifneq ($(filter $(STORY_TARGETS),$(MAKECMDGOALS)),)
+ifeq ($(strip $(STORY)),)
+$(error STORY is required. Example: make release ACCOUNT=myth_lantern STORY=thor)
+endif
+endif
+
+.PHONY: help accounts generate dry publish instagram youtube release status plan test
+
+# Prevent `make -j release` from running generation and publishing concurrently.
+.NOTPARALLEL: release
+
+help:
+	@echo.
+	@echo VideoCreationProject commands:
+	@echo   make accounts
+	@echo   make generate ACCOUNT=myth_lantern STORY=thor
+	@echo   make dry ACCOUNT=myth_lantern STORY=thor
+	@echo   make publish ACCOUNT=myth_lantern STORY=thor
+	@echo   make instagram ACCOUNT=myth_lantern STORY=thor
+	@echo   make youtube ACCOUNT=myth_lantern STORY=thor
+	@echo   make release ACCOUNT=myth_lantern STORY=thor
+	@echo   make status ACCOUNT=myth_lantern
+	@echo   make plan PLAN=plans/week-2026-12-07.json DATE=2026-12-07
+	@echo   make test
+	@echo.
+	@echo release = generate video, then publish to all enabled platforms.
+	@echo publish = publish an already-generated video.
+
+accounts:
+	$(PYTHON) -m studio.accounts
+
+generate:
+	$(PYTHON) run.py generate $(ACCOUNT) $(STORY)
+
+dry:
+	$(PYTHON) run.py generate $(ACCOUNT) $(STORY) --dry
+
+# Publishes an existing render to all enabled platforms for this account.
+publish:
+	$(PYTHON) run.py publish $(ACCOUNT) $(STORY)
+
+instagram:
+	$(PYTHON) run.py upload $(ACCOUNT) $(STORY) --platform instagram
+
+youtube:
+	$(PYTHON) run.py upload $(ACCOUNT) $(STORY) --platform youtube
+
+# Main one-command workflow: render first, then publish to enabled platforms.
+release: generate publish
+
+status:
+	$(PYTHON) run.py status $(ACCOUNT)
+
+ifneq ($(filter plan,$(MAKECMDGOALS)),)
+ifeq ($(strip $(PLAN)),)
+$(error PLAN is required. Example: make plan PLAN=plans/week-2026-12-07.json DATE=2026-12-07)
+endif
+endif
+
+plan:
+	$(PYTHON) run.py plan "$(PLAN)" $(if $(DATE),--date $(DATE),)
+
+# These are the test scripts referenced by the current project notes.
+# Remove or add a line here to match the test files actually present.
+test:
+	$(PYTHON) tests/test_accounts.py
+	$(PYTHON) tests/test_planner.py
+	$(PYTHON) tests/test_uploaders.py
+	$(PYTHON) tests/test_jobs.py
+	$(PYTHON) tests/test_run.py
+	$(PYTHON) tests/test_writer.py

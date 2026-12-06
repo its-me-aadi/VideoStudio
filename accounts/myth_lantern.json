@@ -1,0 +1,16 @@
+{
+  "id": "myth_lantern",
+  "name": "Myth Lantern",
+  "niche": "Greek and world mythology",
+  "tone": "dramatic, simple words, hook in first line",
+  "language": "en",
+  "voice": "en_US-amy-medium",
+  "content": {
+    "hashtags": ["#mythology", "#GreekMythology", "#Shorts"],
+    "youtube_tags": ["mythology", "greek mythology", "mythological stories"]
+  },
+  "platforms": {
+    "youtube": {"enabled": true, "privacy": "public", "category": "entertainment"},
+    "instagram": {"enabled": true}
+  }
+}

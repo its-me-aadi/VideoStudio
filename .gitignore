@@ -1,8 +1,23 @@
-.venv/
+v.venv/
 __pycache__/
 tmp/
 videos/
 voices/
+
+# OLD login folder (moved to secrets\ in Stage 2)
 tokens/
+
+# Secrets. Keep out of git.
 client_secret.json
 .env
+.env.*
+!.env.example
+*.bak
+secrets/*
+!secrets/*.example
+
+c:\Users\itsad\Desktop\VideoCreationProject
+
+.venv\
+.venv
+venv

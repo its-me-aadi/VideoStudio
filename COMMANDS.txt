@@ -1,0 +1,162 @@
+VideoCreationProject - Command Reference
+========================================
+
+Run all commands from the project root.
+Activate the virtual environment first:
+
+    .venv\Scripts\Activate.ps1
+
+ACCOUNT examples: myth_lantern, roblox_tales
+STORY examples: thor, icarus, haunted_house
+
+------------------------------------------------------------
+1. ACCOUNT / CONFIGURATION
+------------------------------------------------------------
+
+Check all configured accounts and their platform credential status:
+
+    python -m studio.accounts
+
+------------------------------------------------------------
+2. GENERATE
+------------------------------------------------------------
+
+Generate a video:
+
+    python run.py generate myth_lantern thor
+
+Generate a dry-run video (do not upload dry-run output):
+
+    python run.py generate myth_lantern thor --dry
+
+------------------------------------------------------------
+3. PUBLISH
+------------------------------------------------------------
+
+Publish an already-generated video to all enabled platforms:
+
+    python run.py publish myth_lantern thor
+
+Upload to Instagram only:
+
+    python run.py upload myth_lantern thor --platform instagram
+
+Upload to YouTube only:
+
+    python run.py upload myth_lantern thor --platform youtube
+
+IMPORTANT:
+- Use publish when the final MP4 already exists.
+- Use release via Makefile when you want to generate and then publish.
+- If one platform succeeds and the other fails, rerun the publish/upload command.
+  The job manifest should prevent reposting to a platform already marked done.
+
+------------------------------------------------------------
+4. STATUS / RECOVERY
+------------------------------------------------------------
+
+View account job status:
+
+    python run.py status myth_lantern
+
+Mark a previously published YouTube video as complete:
+
+    python run.py mark myth_lantern thor youtube done
+
+Mark a previously published Instagram Reel as complete:
+
+    python run.py mark myth_lantern thor instagram done
+
+Only use mark after checking the post exists on the platform. If a job is
+stuck in "uploading", verify the platform before retrying to avoid duplicates.
+
+------------------------------------------------------------
+5. WEEKLY PLAN
+------------------------------------------------------------
+
+Validate/process a plan for a specific date:
+
+    python run.py plan plans/week-2026-12-07.json --date 2026-12-07
+
+Use the exact plan schema and options supported by the current planner/run.py.
+Check:
+
+    python run.py plan --help
+
+------------------------------------------------------------
+6. MAKEFILE SHORTCUTS
+------------------------------------------------------------
+
+Generate a video:
+
+    make generate ACCOUNT=myth_lantern STORY=thor
+
+Generate a dry run:
+
+    make dry ACCOUNT=myth_lantern STORY=thor
+
+Publish an existing video to both enabled platforms:
+
+    make publish ACCOUNT=myth_lantern STORY=thor
+
+Generate and publish to both enabled platforms in one command:
+
+    make release ACCOUNT=myth_lantern STORY=thor
+
+Upload only to Instagram:
+
+    make instagram ACCOUNT=myth_lantern STORY=thor
+
+Upload only to YouTube:
+
+    make youtube ACCOUNT=myth_lantern STORY=thor
+
+Show account status:
+
+    make status ACCOUNT=myth_lantern
+
+Run offline test scripts:
+
+    make test
+
+Show Makefile help:
+
+    make help
+
+------------------------------------------------------------
+7. TESTS (DIRECT PYTHON)
+------------------------------------------------------------
+
+Run the test scripts that exist in your checkout:
+
+    python tests/test_accounts.py
+    python tests/test_planner.py
+    python tests/test_uploaders.py
+    python tests/test_jobs.py
+    python tests/test_run.py
+    python tests/test_writer.py
+
+------------------------------------------------------------
+8. FIRST-TIME / NEW ACCOUNT CHECKLIST
+------------------------------------------------------------
+
+1. Create accounts/<new_account_id>.json.
+2. Create secrets/<new_account_id>/.
+3. Add secrets/<new_account_id>/instagram.env if Instagram is enabled.
+4. Add secrets/<new_account_id>/youtube_token.json or complete the supported
+   OAuth login flow for that YouTube channel.
+5. Add stories under stories/<new_account_id>/.
+6. Run: python -m studio.accounts
+7. Generate a test: make generate ACCOUNT=<new_account_id> STORY=<story>
+8. Review the MP4, then publish: make publish ACCOUNT=<new_account_id> STORY=<story>
+
+------------------------------------------------------------
+NOTES
+------------------------------------------------------------
+
+- channels.py is not part of the active architecture. Account JSON files are
+  loaded through studio/accounts.py.
+- legacy/ is an archive only. Do not import from it in active code.
+- Never put real tokens in source files or commit the secrets/ directory.
+- Instagram does not have a private-post option in this uploader.
+- Verify platform status before retrying an upload interrupted mid-flight.

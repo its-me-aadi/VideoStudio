@@ -1,0 +1,16 @@
+{
+  "id": "roblox_tales",
+  "name": "Roblox Tales",
+  "niche": "Roblox-style short stories inspired by popular anime, movies and series",
+  "tone": "fast, funny, simple words, cliffhanger hook in first line",
+  "language": "en",
+  "voice": "en_US-amy-medium",
+  "content": {
+    "hashtags": ["#roblox", "#robloxstory", "#Shorts"],
+    "youtube_tags": ["roblox", "roblox story", "roblox animation"]
+  },
+  "platforms": {
+    "youtube": {"enabled": true, "privacy": "private", "category": "gaming"},
+    "instagram": {"enabled": false}
+  }
+}

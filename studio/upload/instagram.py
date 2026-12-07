@@ -1,40 +1,34 @@
-
-"""Upload a local MP4 to Instagram as a Reel.
+"""Upload a local MP4 to Instagram as a Reel, for ONE account.
 
 The original video is never modified.
 A temporary Instagram-optimised copy is created using FFmpeg.
 
-Story metadata can be loaded directly from stories/<story>.py.
-
-Env vars (put in .env):
-  IG_ACCESS_TOKEN   required
-  IG_USER_ID        optional, found from token if missing
-  IG_GRAPH_HOST     optional, default graph.facebook.com
-  IG_API_VERSION    optional, default v25.0
+Credentials are passed in explicitly (see studio.accounts.instagram_credentials).
+Nothing is read from .env or os.environ, so a video cannot go to the wrong account.
 
 Requirements:
-  pip install requests python-dotenv
+  pip install requests
   FFmpeg installed and available in PATH
 
 Usage:
-  python -m studio.instagram videos/mythology/thor.mp4 --story thor
+  python -m studio.upload.instagram myth_lantern videos\\myth_lantern\\thor.mp4 --story thor
+  python -m studio.upload.instagram myth_lantern videos\\myth_lantern\\thor.mp4 --caption "Thor #Mythology"
 
-  python -m studio.instagram videos/mythology/icarus.mp4 --story icarus
-
-  python -m studio.instagram videos/mythology/thor.mp4 --caption "Thor #Mythology"
+From code:
+  publish(acc, video_path, story)  -> Instagram media id
 """
 
 import argparse
-import importlib
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 
 import requests
+
+from ..accounts import instagram_credentials, load_account, load_story
 
 
 class ProcessingFailedError(RuntimeError):
@@ -45,53 +39,12 @@ class ProcessingFailedError(RuntimeError):
 RUPLOAD = "https://rupload.facebook.com/ig-api-upload"
 
 
-def _load_env():
-    """Read .env without needing python-dotenv."""
-    try:
-        from dotenv import load_dotenv
-        load_dotenv()
-        return
-    except ImportError:
-        pass
-
-    env = Path(".env")
-    if not env.exists():
-        return
-
-    for line in env.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            os.environ.setdefault(
-                k.strip(),
-                v.strip().strip('"').strip("'")
-            )
+def _hide(text, token):
+    """Never let the access token reach the screen or a log."""
+    return str(text).replace(token, "***") if token else str(text)
 
 
-def _cfg():
-    _load_env()
-
-    token = os.environ.get("IG_ACCESS_TOKEN")
-
-    if not token:
-        sys.exit("IG_ACCESS_TOKEN missing in .env")
-
-    host = os.environ.get(
-        "IG_GRAPH_HOST",
-        "graph.facebook.com"
-    )
-
-    ver = os.environ.get("IG_API_VERSION", "v25.0")
-    ig_id = os.environ.get("IG_USER_ID")
-
-    print(f"Instagram User ID: {ig_id}")
-    print(f"Instagram API Host: {host}")
-
-    return token, f"https://{host}/{ver}", ig_id
-
-
-def _check(r, step):
+def _check(r, step, token=None):
     try:
         data = r.json()
     except ValueError:
@@ -99,7 +52,7 @@ def _check(r, step):
 
     if not r.ok or "error" in data:
         raise RuntimeError(
-            f"Instagram {step} failed: {data}"
+            f"Instagram {step} failed: {_hide(data, token)}"
         )
 
     return data
@@ -115,7 +68,7 @@ def _user_id(base, token):
         timeout=30,
     )
 
-    data = _check(r, "get Instagram accounts")
+    data = _check(r, "get Instagram accounts", token)
     accounts = data.get("data", [])
 
     if not accounts:
@@ -234,11 +187,14 @@ def _normalise_video(video, resolution="1080"):
         raise
 
 
-def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
+def _upload_video(video, creds, caption="", poll_seconds=10, max_wait=600):
     """Upload the prepared video and publish it as a Reel."""
 
-    token, base, ig_id = _cfg()
+    token, base, ig_id = creds.access_token, creds.base, creds.user_id
     ig_id = ig_id or _user_id(base, token)
+
+    print(f"Instagram User ID: {ig_id}")
+    print(f"Instagram API Host: {creds.host}")
 
     auth = {
         "Authorization": f"Bearer {token}"
@@ -256,7 +212,7 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
         timeout=60,
     )
 
-    container = _check(r, "create container")
+    container = _check(r, "create container", token)
 
     print("\nContainer response:", container)
 
@@ -296,8 +252,8 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
 
     print(f"  Upload duration: {elapsed:.2f} seconds")
     print(f"  Upload HTTP status: {r.status_code}")
-    print(f"  Upload response headers: {dict(r.headers)}")
-    print(f"  Upload response: {r.text}")
+    print(f"  Upload response headers: {_hide(dict(r.headers), token)}")
+    print(f"  Upload response: {_hide(r.text, token)}")
 
     try:
         upload_data = r.json()
@@ -309,11 +265,11 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
 
         if debug_info.get("type") == "ProcessingFailedError":
             raise ProcessingFailedError(
-                f"Meta video processing failed: {upload_data}"
+                f"Meta video processing failed: {_hide(upload_data, token)}"
             )
 
         raise RuntimeError(
-            f"Instagram upload video failed: {upload_data or r.text}"
+            f"Instagram upload video failed: {_hide(upload_data or r.text, token)}"
         )
 
     # 3. Wait for Instagram to finish processing.
@@ -329,7 +285,7 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
             timeout=30,
         )
 
-        st = _check(r, "check status")
+        st = _check(r, "check status", token)
         code = st.get("status_code")
 
         print(f"  Instagram status: {code}")
@@ -339,7 +295,7 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
 
         if code in ("ERROR", "EXPIRED"):
             raise RuntimeError(
-                f"Instagram processing failed: {st}"
+                f"Instagram processing failed: {_hide(st, token)}"
             )
 
         waited += poll_seconds
@@ -359,14 +315,14 @@ def _upload_video(video, caption="", poll_seconds=10, max_wait=600):
         timeout=60,
     )
 
-    media_id = _check(r, "publish")["id"]
+    media_id = _check(r, "publish", token)["id"]
 
     print(f"\nInstagram published: {media_id}")
 
     return media_id
 
 
-def upload_reel(video_path, caption="", poll_seconds=10, max_wait=600):
+def upload_reel(video_path, caption="", *, creds, poll_seconds=10, max_wait=600):
     """
     Upload strategy:
       1. Normalise and upload at 1080p.
@@ -397,6 +353,7 @@ def upload_reel(video_path, caption="", poll_seconds=10, max_wait=600):
 
             return _upload_video(
                 instagram_video,
+                creds,
                 caption=caption,
                 poll_seconds=poll_seconds,
                 max_wait=max_wait,
@@ -420,6 +377,7 @@ def upload_reel(video_path, caption="", poll_seconds=10, max_wait=600):
 
         return _upload_video(
             instagram_video,
+            creds,
             caption=caption,
             poll_seconds=poll_seconds,
             max_wait=max_wait,
@@ -434,44 +392,38 @@ def upload_reel(video_path, caption="", poll_seconds=10, max_wait=600):
             )
 
 
-def _story_caption(story_name):
-    """Build Instagram caption using story TITLE and DESCRIPTION."""
+CAPTION_MAX = 2200  # Instagram limit
 
-    try:
-        story = importlib.import_module(
-            f"stories.{story_name}"
-        )
-    except ModuleNotFoundError as exc:
-        if exc.name == f"stories.{story_name}":
-            raise ValueError(
-                f"Story '{story_name}' was not found in the stories folder."
-            ) from exc
-        raise
 
-    title = getattr(story, "TITLE", "").strip()
-    description = getattr(story, "DESCRIPTION", "").strip()
+def instagram_caption(acc, story):
+    """Story title + description, plus any account hashtags the story does not already have."""
+    parts = [story.TITLE.strip(), story.DESCRIPTION.strip()]
+    text = "\n\n".join(p for p in parts if p)
+    have = text.lower()
+    extra = [h for h in acc.hashtags if h.lower() not in have]
+    if extra:
+        text += "\n\n" + " ".join(extra)
+    return text[:CAPTION_MAX]
 
-    caption_parts = [
-        part for part in (title, description) if part
-    ]
 
-    if not caption_parts:
-        raise ValueError(
-            f"Story '{story_name}' does not contain TITLE or DESCRIPTION."
-        )
-
-    caption = "\n\n".join(caption_parts)
-
-    print(f"\nStory loaded: {story_name}")
+def publish(acc, video_path, story, caption=None):
+    """Upload for one account, using only that account's credentials. Returns the media id."""
+    if not acc.instagram_enabled:
+        raise RuntimeError(f"Instagram is switched off for {acc.id} (accounts\\{acc.id}.json).")
+    creds = instagram_credentials(acc)
+    if caption is None:
+        caption = instagram_caption(acc, story)
+    print(f"\nAccount: {acc.id}")
     print(f"Instagram caption:\n{caption}")
-
-    return caption
+    return upload_reel(video_path, caption=caption, creds=creds)
 
 
 def main():
     parser = argparse.ArgumentParser(
         description="Upload a video to Instagram as a Reel."
     )
+
+    parser.add_argument("account", help="Account id, e.g. myth_lantern")
 
     parser.add_argument(
         "video",
@@ -480,7 +432,7 @@ def main():
 
     parser.add_argument(
         "--story",
-        help="Story module name, e.g. thor or icarus"
+        help="Story name in stories\\<account>\\, e.g. thor"
     )
 
     parser.add_argument(
@@ -490,19 +442,14 @@ def main():
     )
 
     args = parser.parse_args()
+    acc = load_account(args.account)
 
     # Manual caption takes priority over story metadata.
-    if args.caption is not None:
-        caption = args.caption
-    elif args.story:
-        caption = _story_caption(args.story)
-    else:
-        caption = ""
+    if args.caption is None and not args.story:
+        parser.error("give --story or --caption")
+    story = load_story(acc, args.story) if args.story else None
 
-    upload_reel(
-        args.video,
-        caption=caption,
-    )
+    print(publish(acc, args.video, story, caption=args.caption))
 
 
 if __name__ == "__main__":
